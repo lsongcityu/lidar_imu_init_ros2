@@ -42,12 +42,12 @@ void Preprocess::set(bool feat_en, int lid_type, double bld, int pfilt_num) {
     point_filter_num = pfilt_num;
 }
 
-void Preprocess::process(const livox_ros_driver::CustomMsg::ConstPtr &msg, PointCloudXYZI::Ptr &pcl_out) {
+void Preprocess::process(const livox_ros_driver2::msg::CustomMsg::SharedPtr &msg, PointCloudXYZI::Ptr &pcl_out) {
     avia_handler(msg);
     *pcl_out = pl_surf;
 }
 
-void Preprocess::process_cut_frame_livox(const livox_ros_driver::CustomMsg::ConstPtr &msg,
+void Preprocess::process_cut_frame_livox(const livox_ros_driver2::msg::CustomMsg::SharedPtr &msg,
                                          deque<PointCloudXYZI::Ptr> &pcl_out, deque<double> &time_lidar,
                                          const int required_frame_num, int scan_count) {
     int plsize = msg->point_num;
@@ -57,7 +57,7 @@ void Preprocess::process_cut_frame_livox(const livox_ros_driver::CustomMsg::Cons
     pl_full.resize(plsize);
     int valid_point_num = 0;
 
-    for (uint i = 1; i < plsize; i++) {
+    for (uint i = 1; i < (uint)plsize; i++) {
         if ((msg->points[i].line < N_SCANS) &&
         ((msg->points[i].tag & 0x30) == 0x10 || (msg->points[i].tag & 0x30) == 0x00))
         {
@@ -83,7 +83,7 @@ void Preprocess::process_cut_frame_livox(const livox_ros_driver::CustomMsg::Cons
     }
     sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
     //end time of last frame，单位ms
-    double last_frame_end_time = msg->header.stamp.toSec() * 1000;
+    double last_frame_end_time = get_time_sec(msg->header.stamp) * 1000;
     uint valid_num = 0;
     uint cut_num = 0;
     uint valid_pcl_size = pl_surf.points.size();
@@ -95,8 +95,8 @@ void Preprocess::process_cut_frame_livox(const livox_ros_driver::CustomMsg::Cons
     PointCloudXYZI pcl_cut;
     for (uint i = 1; i < valid_pcl_size; i++) {
         valid_num++;
-        //Compute new opffset time of each point：ms
-        pl_surf[i].curvature += msg->header.stamp.toSec() * 1000 - last_frame_end_time;
+        //Compute new offset time of each point：ms
+        pl_surf[i].curvature += get_time_sec(msg->header.stamp) * 1000 - last_frame_end_time;
         pcl_cut.push_back(pl_surf[i]);
         if (valid_num == (int((cut_num + 1) * valid_pcl_size / required_cut_num) - 1)) {
             cut_num++;
@@ -113,7 +113,7 @@ void Preprocess::process_cut_frame_livox(const livox_ros_driver::CustomMsg::Cons
 }
 #define MAX_LINE_NUM 128
 void
-Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg, deque<PointCloudXYZI::Ptr> &pcl_out,
+Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::SharedPtr &msg, deque<PointCloudXYZI::Ptr> &pcl_out,
                                    deque<double> &time_lidar, const int required_frame_num, int scan_count) {
     pl_surf.clear();
     pl_corn.clear();
@@ -220,7 +220,6 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg
             added_pt.y = pl_orig.points[i].y;
             added_pt.z = pl_orig.points[i].z;
             added_pt.intensity = pl_orig.points[i].intensity;
-//            added_pt.curvature = (pl_orig.points[i].timestamp - msg->header.stamp.toSec()) * 1000;  //s to ms
             added_pt.curvature = (pl_orig.points[i].timestamp - pl_orig.points[0].timestamp) * 1000;  //s to ms
 
             double dist = added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z;
@@ -260,7 +259,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg
             added_pt.y = pl_orig.points[i].y;
             added_pt.z = pl_orig.points[i].z;
             added_pt.intensity = pl_orig.points[i].intensity;
-            added_pt.curvature = (pl_orig.points[i].timestamp - msg->header.stamp.toSec() + 0.1)* 1000.0;  //ms
+            added_pt.curvature = (pl_orig.points[i].timestamp - get_time_sec(msg->header.stamp) + 0.1)* 1000.0;  //ms
 
 
             double dist = added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z;
@@ -304,7 +303,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg
     sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
 
     //ms
-    double last_frame_end_time = msg->header.stamp.toSec() * 1000;
+    double last_frame_end_time = get_time_sec(msg->header.stamp) * 1000;
     uint valid_num = 0;
     uint cut_num = 0;
     uint valid_pcl_size = pl_surf.points.size();
@@ -318,7 +317,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg
     PointCloudXYZI pcl_cut;
     for (uint i = 1; i < valid_pcl_size; i++) {
         valid_num++;
-        pl_surf[i].curvature += msg->header.stamp.toSec() * 1000 - last_frame_end_time;
+        pl_surf[i].curvature += get_time_sec(msg->header.stamp) * 1000 - last_frame_end_time;
         pcl_cut.push_back(pl_surf[i]);
 
         if (valid_num == (int((cut_num + 1) * valid_pcl_size / required_cut_num) - 1)) {
@@ -334,7 +333,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::PointCloud2::ConstPtr &msg
     }
 }
 
-void Preprocess::process(const sensor_msgs::PointCloud2::ConstPtr &msg, PointCloudXYZI::Ptr &pcl_out) {
+void Preprocess::process(const sensor_msgs::msg::PointCloud2::SharedPtr &msg, PointCloudXYZI::Ptr &pcl_out) {
     switch (lidar_type) {
         case OUSTER:
             oust_handler(msg);
@@ -353,7 +352,7 @@ void Preprocess::process(const sensor_msgs::PointCloud2::ConstPtr &msg, PointClo
     *pcl_out = pl_surf;
 }
 
-void Preprocess::avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg) {
+void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::SharedPtr &msg) {
     pl_surf.clear();
     pl_corn.clear();
     pl_full.clear();
@@ -371,7 +370,7 @@ void Preprocess::avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg) 
     uint valid_num = 0;
 
     if (feature_enabled) {
-        for (uint i = 1; i < plsize; i++) {
+        for (uint i = 1; i < (uint)plsize; i++) {
             if ((msg->points[i].line < N_SCANS) && ((msg->points[i].tag & 0x30) == 0x10) ||
                 ((msg->points[i].tag & 0x30) == 0x00)) {
                 pl_full[i].x = msg->points[i].x;
@@ -403,7 +402,7 @@ void Preprocess::avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg) 
             types.clear();
             types.resize(plsize);
             plsize--;
-            for (uint i = 0; i < plsize; i++) {
+            for (uint i = 0; i < (uint)plsize; i++) {
                 types[i].range = pl[i].x * pl[i].x + pl[i].y * pl[i].y;
                 vx = pl[i].x - pl[i + 1].x;
                 vy = pl[i].y - pl[i + 1].y;
@@ -417,7 +416,7 @@ void Preprocess::avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg) 
         time += omp_get_wtime() - t0;
         printf("Feature extraction time: %lf \n", time / count);
     } else {
-        for (uint i = 1; i < plsize; i++) {
+        for (uint i = 1; i < (uint)plsize; i++) {
             if ((msg->points[i].line < N_SCANS) && ((msg->points[i].tag & 0x30) == 0x10 ||
                 (msg->points[i].tag & 0x30) == 0x00)) {
                 valid_num++;
@@ -443,7 +442,7 @@ void Preprocess::avia_handler(const livox_ros_driver::CustomMsg::ConstPtr &msg) 
     }
 }
 
-void Preprocess::l515_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
+void Preprocess::l515_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg) {
     pl_surf.clear();
     pl_corn.clear();
     pl_full.clear();
@@ -453,7 +452,7 @@ void Preprocess::l515_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
     pl_corn.reserve(plsize);
     pl_surf.reserve(plsize);
 
-    for (int i = 0; i < pl_orig.points.size(); i++) {
+    for (int i = 0; i < (int)pl_orig.points.size(); i++) {
 
         if (i % point_filter_num != 0) continue;
 
@@ -475,7 +474,7 @@ void Preprocess::l515_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
     }
 }
 
-void Preprocess::oust_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
+void Preprocess::oust_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg) {
     pl_surf.clear();
     pl_corn.clear();
     pl_full.clear();
@@ -490,7 +489,7 @@ void Preprocess::oust_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
             pl_buff[i].reserve(plsize);
         }
 
-        for (uint i = 0; i < plsize; i++) {
+        for (uint i = 0; i < (uint)plsize; i++) {
             Eigen::Vector3d pt_vec;
             PointType added_pt;
             added_pt.x = pl_orig.points[i].x;
@@ -524,7 +523,7 @@ void Preprocess::oust_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
             types.clear();
             types.resize(linesize);
             linesize--;
-            for (uint i = 0; i < linesize; i++) {
+            for (uint i = 0; i < (uint)linesize; i++) {
                 types[i].range = sqrt(pl[i].x * pl[i].x + pl[i].y * pl[i].y);
                 vx = pl[i].x - pl[i + 1].x;
                 vy = pl[i].y - pl[i + 1].y;
@@ -535,7 +534,7 @@ void Preprocess::oust_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
             give_feature(pl, types);
         }
     } else {
-        for (int i = 0; i < pl_orig.points.size(); i++) {
+        for (int i = 0; i < (int)pl_orig.points.size(); i++) {
             if (i % point_filter_num != 0) continue;
             Eigen::Vector3d pt_vec;
             PointType added_pt;
@@ -558,7 +557,7 @@ void Preprocess::oust_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
     }
 }
 
-void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg) {
+void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::SharedPtr &msg) {
     pl_surf.clear();
     pl_corn.clear();
     pl_full.clear();
@@ -608,7 +607,6 @@ void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg)
             if (!given_offset_time) {
                 double yaw_angle = atan2(added_pt.y, added_pt.x) * 57.2957;
                 if (is_first[layer]) {
-                    // printf("layer: %d; is first: %d", layer, is_first[layer]);
                     yaw_fp[layer] = yaw_angle;
                     is_first[layer] = false;
                     added_pt.curvature = 0.0;
@@ -640,7 +638,7 @@ void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg)
             types.clear();
             types.resize(linesize);
             linesize--;
-            for (uint i = 0; i < linesize; i++) {
+            for (uint i = 0; i < (uint)linesize; i++) {
                 types[i].range = sqrt(pl[i].x * pl[i].x + pl[i].y * pl[i].y);
                 vx = pl[i].x - pl[i + 1].x;
                 vy = pl[i].y - pl[i + 1].y;
@@ -699,11 +697,11 @@ void Preprocess::velodyne_handler(const sensor_msgs::PointCloud2::ConstPtr &msg)
     }
 }
 
-void Preprocess::velodyne_handler_kitti(const sensor_msgs::PointCloud2::ConstPtr &msg) {
+void Preprocess::velodyne_handler_kitti(const sensor_msgs::msg::PointCloud2::SharedPtr &msg) {
     pl_surf.clear();
     pl_full.clear();
     pcl::fromROSMsg(*msg, pl_full);
-    for (int i = 0; i < pl_full.size(); i++) {
+    for (int i = 0; i < (int)pl_full.size(); i++) {
         if (i % point_filter_num == 0) {
             double dist = pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y + pl_full[i].z * pl_full[i].z;
             if (dist > blind * blind)
@@ -737,7 +735,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
     int last_state = 0;
     int plane_type;
 
-    for (uint i = head; i < plsize2; i++) {
+    for (uint i = head; i < (uint)plsize2; i++) {
         if (types[i].range < blind) {
             continue;
         }
@@ -755,7 +753,6 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
                 }
             }
 
-            // if(last_state==1 && fabs(last_direct.sum())>0.5)
             if (last_state == 1 && last_direct.norm() > 0.1) {
                 double mod = last_direct.transpose() * curr_direct;
                 if (mod > -0.707 && mod < 0.707) {
@@ -767,57 +764,11 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
 
             i = i_nex - 1;
             last_state = 1;
-        } else // if(plane_type == 2)
+        } else
         {
             i = i_nex;
             last_state = 0;
         }
-        // else if(plane_type == 0)
-        // {
-        //   if(last_state == 1)
-        //   {
-        //     uint i_nex_tem;
-        //     uint j;
-        //     for(j=last_i+1; j<=last_i_nex; j++)
-        //     {
-        //       uint i_nex_tem2 = i_nex_tem;
-        //       Eigen::Vector3d curr_direct2;
-
-        //       uint ttem = plane_judge(pl, types, j, i_nex_tem, curr_direct2);
-
-        //       if(ttem != 1)
-        //       {
-        //         i_nex_tem = i_nex_tem2;
-        //         break;
-        //       }
-        //       curr_direct = curr_direct2;
-        //     }
-
-        //     if(j == last_i+1)
-        //     {
-        //       last_state = 0;
-        //     }
-        //     else
-        //     {
-        //       for(uint k=last_i_nex; k<=i_nex_tem; k++)
-        //       {
-        //         if(k != i_nex_tem)
-        //         {
-        //           types[k].ftype = Real_Plane;
-        //         }
-        //         else
-        //         {
-        //           types[k].ftype = Poss_Plane;
-        //         }
-        //       }
-        //       i = i_nex_tem-1;
-        //       i_nex = i_nex_tem;
-        //       i2 = j-1;
-        //       last_state = 1;
-        //     }
-
-        //   }
-        // }
 
         last_i = i2;
         last_i_nex = i_nex;
@@ -825,7 +776,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
     }
 
     plsize2 = plsize > 3 ? plsize - 3 : 0;
-    for (uint i = head + 3; i < plsize2; i++) {
+    for (uint i = head + 3; i < (uint)plsize2; i++) {
         if (types[i].range < blind || types[i].ftype >= Real_Plane) {
             continue;
         }
@@ -896,7 +847,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
 
     plsize2 = plsize - 1;
     double ratio;
-    for (uint i = head + 1; i < plsize2; i++) {
+    for (uint i = head + 1; i < (uint)plsize2; i++) {
         if (types[i].range < blind || types[i - 1].range < blind || types[i + 1].range < blind) {
             continue;
         }
@@ -925,7 +876,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
     }
 
     int last_surface = -1;
-    for (uint j = head; j < plsize; j++) {
+    for (uint j = head; j < (uint)plsize; j++) {
         if (types[j].ftype == Poss_Plane || types[j].ftype == Real_Plane) {
             if (last_surface == -1) {
                 last_surface = j;
@@ -964,10 +915,10 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
     }
 }
 
-void Preprocess::pub_func(PointCloudXYZI &pl, const ros::Time &ct) {
+void Preprocess::pub_func(PointCloudXYZI &pl, const rclcpp::Time &ct) {
     pl.height = 1;
     pl.width = pl.size();
-    sensor_msgs::PointCloud2 output;
+    sensor_msgs::msg::PointCloud2 output;
     pcl::toROSMsg(pl, output);
     output.header.frame_id = "livox";
     output.header.stamp = ct;
@@ -977,7 +928,6 @@ int Preprocess::plane_judge(const PointCloudXYZI &pl, vector<orgtype> &types, ui
                             Eigen::Vector3d &curr_direct) {
     double group_dis = disA * types[i_cur].range + disB;
     group_dis = group_dis * group_dis;
-    // i_nex = i_cur;
 
     double two_dis;
     vector<double> disarr;
